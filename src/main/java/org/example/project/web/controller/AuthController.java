@@ -2,6 +2,7 @@ package org.example.project.web.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.example.project.entity.User;
+import org.example.project.web.dto.TokenResponse;
 import org.example.project.web.security.JwtService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -51,7 +52,7 @@ public class AuthController {
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, newRefreshCookie.toString())
-                .body(new TokenResponse(accessToken));
+                .body(new TokenResponse(accessToken)); //посмотреть, какие поля стоит харанить на клиенте кроме accessToken
     }
 
     @PostMapping("/refresh")
