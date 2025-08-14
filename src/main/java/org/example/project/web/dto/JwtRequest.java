@@ -5,6 +5,7 @@ import lombok.Data;
 
 @Data
 @AllArgsConstructor
-public class TokenResponse {
-    private String accessToken;
+public class JwtRequest {
+    private String username;
+    private String password;
 }

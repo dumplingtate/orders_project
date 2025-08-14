@@ -1,9 +1,13 @@
 package org.example.project.web.controller;
 
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.example.project.entity.User;
-import org.example.project.web.dto.TokenResponse;
-import org.example.project.web.security.JwtService;
+import org.example.project.service.AuthService;
+import org.example.project.service.UserService;
+import org.example.project.web.dto.JwtRequest;
+import org.example.project.web.dto.JwtResponse;
+import org.example.project.web.security.JwtTokenService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -24,24 +28,15 @@ import java.time.Duration;
 public class AuthController {
 
     private final AuthenticationManager authenticationManager; //добавлен бин в ApplicationConfig
-    private final JwtService jwtService;
+    private final JwtTokenService jwtService;
+    private final UserService userService;
+    private final AuthService  authService;
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody AuthRequest request){ //создать класс AuthRequest с полями для json
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        request.getUsername(),
-                        request.getPassword()
-                )
-        );
+    public ResponseEntity<?> login(@RequestBody JwtRequest request){ //создать класс AuthRequest с полями для json
+        JwtResponse tokens = authService.login(request);
 
-        UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-        User user = userService.findByUsername(userDetails.getUsername()); //создать userService
-
-        String accessToken = jwtService.generateAccessToken(user.getId(), user.getUsername());
-        String refreshToken = jwtService.generateRefreshToken(user.getId(), user.getUsername());
-
-        ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", refreshToken)
+        ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", tokens.getRefreshToken())
                 .httpOnly(true)
                 .secure(true)
                 .path("auth/refresh")
@@ -52,21 +47,14 @@ public class AuthController {
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, newRefreshCookie.toString())
-                .body(new TokenResponse(accessToken)); //посмотреть, какие поля стоит харанить на клиенте кроме accessToken
+                .body(new JwtResponse(tokens.getId(), tokens.getUsername(), tokens.getAccessToken(), tokens.getRefreshToken()));
     }
 
     @PostMapping("/refresh")
     public ResponseEntity<?> refresh(@CookieValue("refreshToken") String refreshToken) {
-        if (!jwtService.isValid(refreshToken)) { //добавить метод в JwtService
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+        JwtResponse tokens = authService.refresh(refreshToken);
 
-        String username = jwtService.extractUsername(refreshToken); // надо написать метод extractUsername
-
-        String newAccessToken = jwtService.generateAccessToken(null, username); //надо подумать, передавать ли id
-        String newRefreshToken = jwtService.generateRefreshToken(null, username);
-
-        ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", newRefreshToken)
+        ResponseCookie newRefreshCookie = ResponseCookie.from("refreshToken", tokens.getRefreshToken())
                 .httpOnly(true)
                 .secure(true)
                 .path("/auth/refresh")
@@ -76,6 +64,21 @@ public class AuthController {
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, newRefreshCookie.toString())
-                .body(new TokenResponse(newAccessToken));
+                .body(new JwtResponse(tokens.getId(), tokens.getUsername(), tokens.getAccessToken(), tokens.getRefreshToken()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@CookieValue("refreshToken") String refreshToken) {
+        authService.logout(refreshToken);
+        ResponseCookie deleteCookie = ResponseCookie.from("refreshToken", "")
+                .httpOnly(true)
+                .secure(true)
+                .path("/auth/refresh")
+                .maxAge(0)
+                .build();
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, deleteCookie.toString())
+                .build();
     }
 }
